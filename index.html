@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="勤怠記録">
+<meta name="theme-color" content="#2563EB">
+<title>勤怠記録</title>
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --accent: #2563EB;
+    --accent-light: #EFF6FF;
+    --accent-text: #1D4ED8;
+    --bg: #F2F2F7;
+    --surface: #FFFFFF;
+    --surface2: #E5E5EA;
+    --border: rgba(0,0,0,0.1);
+    --text: #1A1A1A;
+    --muted: #6B7280;
+    --danger: #E24B4A;
+    --success: #1D9E75;
+    --warning: #F59E0B;
+    --radius: 14px;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --surface: #1C1C1E;
+      --surface2: #2C2C2E;
+      --border: rgba(255,255,255,0.1);
+      --text: #F5F5F7;
+      --muted: #8E8E93;
+      --accent-light: #1E3A5F;
+      --accent-text: #60A5FA;
+    }
+  }
+
+  html {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    overflow: hidden;
+    /* iOS safari full screen */
+    padding-top: var(--safe-top);
+  }
+
+  /* ============================================================
+     Shell: fixed header + scrollable content + fixed nav
+  ============================================================ */
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  /* Fixed top bar */
+  .topbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px 10px;
+    background: var(--bg);
+    border-bottom: 0.5px solid var(--border);
+  }
+  .topbar h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .topbar-right { display: flex; align-items: center; gap: 8px; }
+  .month-nav { display: flex; align-items: center; gap: 4px; }
+  .month-nav button {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 7px;
+    width: 30px; height: 30px;
+    cursor: pointer;
+    font-size: 16px;
+    color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    touch-action: manipulation;
+  }
+  .month-nav span { font-size: 13px; font-weight: 500; font-family: 'DM Mono', monospace; min-width: 58px; text-align: center; }
+
+  /* GAS badge */
+  .gas-badge { font-size: 11px; padding: 4px 9px; border-radius: 20px; font-weight: 600; cursor: pointer; border: none; touch-action: manipulation; }
+  .gas-badge.connected { background: #D1FAE5; color: #065F46; }
+  .gas-badge.disconnected { background: #FEE2E2; color: #991B1B; }
+  @media (prefers-color-scheme: dark) {
+    .gas-badge.connected { background: #064E3B; color: #6EE7B7; }
+    .gas-badge.disconnected { background: #7F1D1D; color: #FCA5A5; }
+  }
+
+  /* Scrollable content area */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px 16px;
+  }
+
+  /* Fixed bottom tab bar */
+  .tabbar {
+    flex-shrink: 0;
+    display: flex;
+    background: var(--surface);
+    border-top: 0.5px solid var(--border);
+    padding-bottom: var(--safe-bottom);
+  }
+  .tabbar-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    color: var(--muted);
+    font-family: 'Noto Sans JP', sans-serif;
+    touch-action: manipulation;
+    transition: color 0.15s;
+  }
+  .tabbar-btn.active { color: var(--accent); }
+  .tabbar-icon { font-size: 22px; line-height: 1; }
+  .tabbar-label { font-size: 10px; font-weight: 500; }
+
+  /* ============================================================
+     Content panels
+  ============================================================ */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Section label */
+  .section-label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 9px; }
+
+  /* Projects grid */
+  .projects { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+  .project-btn {
+    padding: 13px 14px;
+    border-radius: var(--radius);
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+    font-family: 'Noto Sans JP', sans-serif;
+    touch-action: manipulation;
+    transition: border-color 0.15s, background 0.15s;
+    /* iOS active state */
+    -webkit-user-select: none;
+  }
+  .project-btn:active { opacity: 0.75; }
+  .project-btn.selected { border-color: var(--accent); background: var(--accent-light); }
+  .project-btn.disabled { opacity: 0.45; pointer-events: none; }
+  .project-btn .dot { width: 9px; height: 9px; border-radius: 50%; margin-bottom: 9px; display: block; }
+  .project-btn .pname { font-size: 14px; font-weight: 500; color: var(--text); display: block; line-height: 1.3; }
+  .project-btn.selected .pname { color: var(--accent-text); }
+  .project-btn .ptime { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 5px; display: block; }
+  .project-btn .check { position: absolute; top: 9px; right: 9px; width: 18px; height: 18px; background: var(--accent); border-radius: 50%; display: none; align-items: center; justify-content: center; }
+  .project-btn.selected .check { display: flex; }
+  .check svg { width: 11px; height: 11px; stroke: white; fill: none; }
+
+  /* Add project row */
+  .add-project-row { margin-bottom: 16px; display: flex; gap: 7px; }
+  .add-project-row input {
+    flex: 1;
+    font-size: 16px; /* 16px prevents iOS zoom */
+    font-family: 'Noto Sans JP', sans-serif;
+    padding: 10px 12px;
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .add-project-row input:focus { outline: none; border-color: var(--accent); }
+  .add-project-row select {
+    font-size: 18px;
+    width: 46px;
+    padding: 8px 4px;
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .add-project-row button {
+    padding: 10px 14px;
+    font-size: 14px;
+    border-radius: 10px;
+    border: 0.5px solid var(--border);
+    background: var(--surface2);
+    cursor: pointer;
+    color: var(--text);
+    white-space: nowrap;
+    font-family: 'Noto Sans JP', sans-serif;
+    touch-action: manipulation;
+  }
+  .add-project-row button:active { opacity: 0.7; }
+
+  /* Clock */
+  .clock-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 0 16px;
+  }
+  .elapsed {
+    font-family: 'DM Mono', monospace;
+    font-size: 38px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    transition: color 0.3s;
+  }
+  .elapsed.running { color: var(--danger); }
+
+  .clock-btn {
+    width: 130px; height: 130px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: 'Noto Sans JP', sans-serif;
+    transition: transform 0.15s;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+  }
+  .clock-btn:active { transform: scale(0.94); }
+  .clock-btn.idle {
+    background: var(--surface2);
+    border: 2.5px solid var(--border);
+    color: var(--muted);
+  }
+  .clock-btn.running {
+    background: var(--danger);
+    color: white;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .clock-btn .btn-icon { font-size: 30px; line-height: 1; }
+  .clock-btn .btn-label { font-size: 13px; font-weight: 600; }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(226,75,74,0.3); }
+    50% { box-shadow: 0 0 0 16px rgba(226,75,74,0); }
+  }
+  .active-label { font-size: 13px; color: var(--muted); }
+
+  /* Memo */
+  .memo-row { margin-bottom: 14px; }
+  .memo-row input {
+    width: 100%;
+    font-size: 16px;
+    font-family: 'Noto Sans JP', sans-serif;
+    padding: 10px 12px;
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .memo-row input:focus { outline: none; border-color: var(--accent); }
+
+  /* Status bar */
+  .status-bar {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    border: 0.5px solid var(--border);
+  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+  .status-dot.on { background: var(--success); animation: blink 1.5s ease-in-out infinite; }
+  .status-dot.syncing { background: var(--warning); animation: blink 0.8s ease-in-out infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .status-text { font-size: 13px; color: var(--muted); flex: 1; line-height: 1.4; }
+  .status-text strong { color: var(--text); font-weight: 500; }
+
+  /* Records */
+  .records { display: flex; flex-direction: column; gap: 6px; }
+  .record {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 0.5px solid var(--border);
+  }
+  .record .rdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .record .rinfo { flex: 1; min-width: 0; }
+  .record .rname { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .record .rmeta { font-size: 11px; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 3px; }
+  .record .rmemo { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .record .rtime { font-size: 14px; font-family: 'DM Mono', monospace; font-weight: 500; flex-shrink: 0; }
+  .record .rsync { font-size: 10px; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+  .record .rsync.ok { background: #D1FAE5; color: #065F46; }
+  .record .rsync.pending { background: #FEF3C7; color: #92400E; }
+  @media (prefers-color-scheme: dark) {
+    .record .rsync.ok { background: #064E3B; color: #6EE7B7; }
+    .record .rsync.pending { background: #78350F; color: #FCD34D; }
+  }
+  .record .rdel {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 15px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+  .record .rdel:active { color: var(--danger); }
+
+  /* Monthly */
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+  .metric { background: var(--surface); border-radius: 12px; padding: 14px 16px; border: 0.5px solid var(--border); }
+  .metric .mlabel { font-size: 11px; color: var(--muted); margin-bottom: 5px; font-weight: 500; }
+  .metric .mvalue { font-size: 24px; font-weight: 500; font-family: 'DM Mono', monospace; letter-spacing: -0.02em; }
+  .chart-wrap { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+  .chart-title { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .bar-label { font-size: 12px; color: var(--text); width: 88px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-track { flex: 1; height: 20px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 5px; transition: width 0.5s ease; }
+  .bar-val { font-size: 11px; font-family: 'DM Mono', monospace; color: var(--muted); width: 42px; text-align: right; flex-shrink: 0; }
+
+  /* Action buttons */
+  .action-btn {
+    width: 100%;
+    padding: 14px;
+    font-size: 15px;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 500;
+    border-radius: 12px;
+    border: 0.5px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    color: var(--text);
+    margin-bottom: 9px;
+    touch-action: manipulation;
+  }
+  .action-btn:active { opacity: 0.7; }
+  .action-btn.primary { background: var(--accent); color: white; border-color: transparent; }
+
+  .empty { text-align: center; padding: 2.5rem; font-size: 14px; color: var(--muted); }
+
+  /* ============================================================
+     Modal (GAS設定)
+  ============================================================ */
+  .modal-bg {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 200;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: var(--safe-bottom);
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border-radius: 20px 20px 0 0;
+    padding: 20px 20px calc(12px + var(--safe-bottom));
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .modal-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 16px; }
+  .modal h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+  .modal .mdesc { font-size: 13px; color: var(--muted); margin-bottom: 16px; line-height: 1.6; }
+  .modal label { font-size: 12px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 6px; letter-spacing: 0.04em; }
+  .modal input {
+    width: 100%;
+    font-size: 14px;
+    font-family: 'DM Mono', monospace;
+    padding: 12px 14px;
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface2);
+    color: var(--text);
+    margin-bottom: 14px;
+  }
+  .modal input:focus { outline: none; border-color: var(--accent); }
+  .modal .steps {
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 2;
+  }
+  .modal .steps b { color: var(--text); font-weight: 500; }
+  .modal-btns { display: flex; gap: 9px; }
+  .modal-btns button {
+    flex: 1;
+    padding: 13px;
+    font-size: 15px;
+    border-radius: 12px;
+    border: 0.5px solid var(--border);
+    cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 500;
+    touch-action: manipulation;
+  }
+  .modal-btns .save-btn { background: var(--accent); color: white; border-color: transparent; }
+  .modal-btns .cancel-btn { background: var(--surface2); color: var(--text); }
+
+  /* Install banner */
+  .install-banner {
+    display: none;
+    background: var(--accent);
+    color: white;
+    padding: 10px 16px;
+    font-size: 13px;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .install-banner.show { display: flex; }
+  .install-banner span { flex: 1; }
+  .install-banner button {
+    background: white;
+    color: var(--accent);
+    border: none;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .install-banner .close-banner {
+    background: none;
+    color: rgba(255,255,255,0.7);
+    padding: 4px;
+    font-size: 16px;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Install banner (shown on first visit if installable) -->
+  <div class="install-banner" id="install-banner">
+    <span>ホーム画面に追加するとアプリとして使えます</span>
+    <button onclick="installPWA()">追加</button>
+    <button class="close-banner" onclick="document.getElementById('install-banner').classList.remove('show')">✕</button>
+  </div>
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <h1>勤怠記録</h1>
+    <div class="topbar-right">
+      <div class="month-nav">
+        <button onclick="changeMonth(-1)" aria-label="前月">‹</button>
+        <span id="month-label"></span>
+        <button onclick="changeMonth(1)" aria-label="翌月">›</button>
+      </div>
+      <button class="gas-badge disconnected" id="gas-badge" onclick="openGasModal()">GAS未設定</button>
+    </div>
+  </div>
+
+  <!-- Scrollable content -->
+  <div class="content" id="content">
+
+    <!-- Panel: 打刻 -->
+    <div class="panel active" id="panel-clock">
+      <div class="section-label">プロジェクト選択</div>
+      <div class="projects" id="project-list"></div>
+
+      <div class="add-project-row">
+        <select id="new-color" title="色">
+          <option value="#2563EB">🔵</option>
+          <option value="#E24B4A">🔴</option>
+          <option value="#1D9E75">🟢</option>
+          <option value="#F59E0B">🟡</option>
+          <option value="#8B5CF6">🟣</option>
+          <option value="#EC4899">🩷</option>
+          <option value="#6B7280">⚪</option>
+        </select>
+        <input type="text" id="new-project-name" placeholder="プロジェクトを追加..." maxlength="20" />
+        <button onclick="addProject()">追加</button>
+      </div>
+
+      <div class="clock-area">
+        <div class="elapsed" id="elapsed-display">00:00:00</div>
+        <button class="clock-btn idle" id="clock-btn" onclick="toggleClock()">
+          <span class="btn-icon" id="btn-icon">▶</span>
+          <span class="btn-label" id="btn-label">開始</span>
+        </button>
+        <div class="active-label" id="active-label"></div>
+      </div>
+
+      <div class="memo-row">
+        <input type="text" id="memo-input" placeholder="メモ（任意）..." maxlength="100" />
+      </div>
+
+      <div class="status-bar" id="status-bar">
+        <div class="status-dot" id="status-dot"></div>
+        <div class="status-text" id="status-text">プロジェクトを選択して開始してください</div>
+      </div>
+    </div>
+
+    <!-- Panel: 記録 -->
+    <div class="panel" id="panel-log">
+      <div class="records" id="record-list"></div>
+      <div class="empty" id="log-empty" style="display:none;">この月の記録はありません</div>
+      <button class="action-btn" id="resync-btn" onclick="resyncPending()" style="display:none;margin-top:10px;">🔄 未送信をGASへ再送信</button>
+    </div>
+
+    <!-- Panel: 月次 -->
+    <div class="panel" id="panel-monthly">
+      <div class="summary-grid">
+        <div class="metric"><div class="mlabel">合計時間</div><div class="mvalue" id="total-hours">0h</div></div>
+        <div class="metric"><div class="mlabel">作業日数</div><div class="mvalue" id="work-days">0日</div></div>
+      </div>
+      <div class="chart-wrap">
+        <div class="chart-title">プロジェクト別 時間配分</div>
+        <div id="bar-chart"></div>
+        <div class="empty" id="chart-empty" style="display:none;">データがありません</div>
+      </div>
+      <button class="action-btn" onclick="exportCSV()">📥 CSVエクスポート</button>
+      <button class="action-btn primary" onclick="pushAllToGas()" id="gas-push-btn" style="display:none;">☁️ スプレッドシートへ送信</button>
+    </div>
+
+  </div><!-- /content -->
+
+  <!-- Bottom tab bar -->
+  <nav class="tabbar">
+    <button class="tabbar-btn active" id="tab-clock" onclick="switchTab('clock')" aria-label="打刻">
+      <span class="tabbar-icon">⏱</span>
+      <span class="tabbar-label">打刻</span>
+    </button>
+    <button class="tabbar-btn" id="tab-log" onclick="switchTab('log')" aria-label="記録">
+      <span class="tabbar-icon">📋</span>
+      <span class="tabbar-label">記録</span>
+    </button>
+    <button class="tabbar-btn" id="tab-monthly" onclick="switchTab('monthly')" aria-label="月次">
+      <span class="tabbar-icon">📊</span>
+      <span class="tabbar-label">月次</span>
+    </button>
+  </nav>
+
+</div><!-- /shell -->
+
+<!-- GAS設定 bottom sheet -->
+<div class="modal-bg" id="gas-modal" onclick="handleModalBgClick(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>GAS 連携設定</h2>
+    <p class="mdesc">打刻データを自動でGoogleスプレッドシートに記録します。</p>
+
+    <div class="steps">
+      <b>① 手順</b><br>
+      1. <b>kintai_gas.js</b> を Google Apps Script に貼り付ける<br>
+      2. <b>SPREADSHEET_ID</b> を書き換えて保存<br>
+      3. 「デプロイ」→「新しいデプロイ」→「ウェブアプリ」<br>
+      4. アクセス：<b>全員</b>、実行：<b>自分</b><br>
+      5. 表示されたURLを下に貼り付ける
+    </div>
+
+    <label>GAS ウェブアプリ URL</label>
+    <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/xxxxx/exec" autocomplete="off" />
+
+    <div class="modal-btns">
+      <button class="cancel-btn" onclick="closeGasModal()">キャンセル</button>
+      <button class="save-btn" onclick="saveGasUrl()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// PWA: Service Worker
+// ============================================================
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(console.warn);
+}
+
+// PWA インストールプロンプト
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  // iOSはbeforeinstallpromptが発火しないため別途案内
+  if (!window.matchMedia('(display-mode: standalone)').matches) {
+    document.getElementById('install-banner').classList.add('show');
+  }
+});
+
+function installPWA() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(() => {
+      deferredPrompt = null;
+      document.getElementById('install-banner').classList.remove('show');
+    });
+  } else {
+    // iOS Safari 向け案内
+    alert('📱 iOSでホーム画面に追加する方法：\n\nSafariの共有ボタン（↑）をタップ\n→「ホーム画面に追加」を選択');
+  }
+}
+
+// ============================================================
+// State
+// ============================================================
+const DEFAULT_PROJECTS = [
+  { id: 'p1', name: '里山合宿', color: '#2563EB' },
+  { id: 'p2', name: 'ドリーム＋', color: '#1D9E75' },
+  { id: 'p3', name: '地域活動', color: '#F59E0B' },
+];
+
+let state = {
+  projects: JSON.parse(localStorage.getItem('kintai_projects') || 'null') || DEFAULT_PROJECTS,
+  records:  JSON.parse(localStorage.getItem('kintai_records')  || '[]'),
+  gasUrl:   localStorage.getItem('kintai_gas_url') || '',
+  selectedProject: null,
+  running: false,
+  startTime: null,
+  currentMonth: new Date().getMonth(),
+  currentYear:  new Date().getFullYear(),
+  timer: null,
+  activeTab: 'clock',
+};
+
+function save() {
+  localStorage.setItem('kintai_projects', JSON.stringify(state.projects));
+  localStorage.setItem('kintai_records',  JSON.stringify(state.records));
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+function fmtDuration(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+function fmtHours(ms) {
+  const h = ms / 3600000;
+  return h.toFixed(h >= 10 ? 1 : 2) + 'h';
+}
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function fmtDate(ts) {
+  const d = new Date(ts);
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+function getProject(id) { return state.projects.find(p => p.id === id); }
+function getMonthRecords() {
+  return state.records.filter(r => {
+    const d = new Date(r.start);
+    return d.getMonth() === state.currentMonth && d.getFullYear() === state.currentYear;
+  });
+}
+
+// ============================================================
+// GAS
+// ============================================================
+async function gasPost(payload) {
+  if (!state.gasUrl) return null;
+  try {
+    const res = await fetch(state.gasUrl, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'text/plain' }
+    });
+    return await res.json();
+  } catch (e) { return null; }
+}
+
+async function gasSendRecord(record) {
+  const p = getProject(record.projectId);
+  const result = await gasPost({
+    action: 'add_record',
+    record: { ...record, projectName: p?.name || '不明' }
+  });
+  return result?.ok === true;
+}
+
+async function gasDeleteRecord(recordId) {
+  await gasPost({ action: 'delete_record', recordId });
+}
+
+async function resyncPending() {
+  const pending = state.records.filter(r => r.syncStatus === 'pending');
+  setStatus('syncing', `${pending.length}件を送信中...`);
+  let count = 0;
+  for (const r of pending) {
+    const ok = await gasSendRecord(r);
+    if (ok) { r.syncStatus = 'synced'; count++; }
+  }
+  save(); render();
+  setStatus('', `${count}件を送信しました`);
+}
+
+async function pushAllToGas() {
+  const recs = getMonthRecords();
+  if (!recs.length) return;
+  setStatus('syncing', '月次データを送信中...');
+  let count = 0;
+  for (const r of recs) {
+    const ok = await gasSendRecord(r);
+    if (ok) { r.syncStatus = 'synced'; count++; }
+  }
+  save(); render();
+  setStatus('', `${count}件を送信完了`);
+}
+
+// ============================================================
+// Clock
+// ============================================================
+function toggleClock() {
+  if (!state.running) {
+    if (!state.selectedProject) {
+      setStatus('', '<span style="color:var(--danger)">プロジェクトを選択してください</span>');
+      return;
+    }
+    state.running = true;
+    state.startTime = Date.now();
+    state.timer = setInterval(tickClock, 1000);
+    // スリープ対策: wakeLock API
+    requestWakeLock();
+  } else {
+    clearInterval(state.timer);
+    releaseWakeLock();
+    const dur = Date.now() - state.startTime;
+    if (dur > 5000) {
+      const record = {
+        id: 'r' + Date.now(),
+        projectId: state.selectedProject,
+        start: state.startTime,
+        end: Date.now(),
+        duration: dur,
+        memo: document.getElementById('memo-input').value.trim(),
+        syncStatus: 'pending'
+      };
+      state.records.push(record);
+      save();
+      document.getElementById('memo-input').value = '';
+      if (state.gasUrl) {
+        setStatus('syncing', 'スプレッドシートに記録中...');
+        gasSendRecord(record).then(ok => {
+          record.syncStatus = ok ? 'synced' : 'pending';
+          save(); render();
+          setStatus('', ok ? '✓ スプレッドシートに記録しました' : '⚠ ローカルに保存（GAS未接続）');
+        });
+      }
+    }
+    state.running = false;
+    state.startTime = null;
+  }
+  renderClock(); updateStatus();
+}
+
+function tickClock() {
+  const el = document.getElementById('elapsed-display');
+  if (el) { el.textContent = fmtDuration(Date.now() - state.startTime); el.classList.add('running'); }
+}
+
+function renderClock() {
+  const btn = document.getElementById('clock-btn');
+  const elapsed = document.getElementById('elapsed-display');
+  if (state.running) {
+    btn.className = 'clock-btn running';
+    document.getElementById('btn-icon').textContent = '⏹';
+    document.getElementById('btn-label').textContent = '停止';
+  } else {
+    btn.className = 'clock-btn idle';
+    document.getElementById('btn-icon').textContent = '▶';
+    document.getElementById('btn-label').textContent = '開始';
+    elapsed.textContent = '00:00:00';
+    elapsed.classList.remove('running');
+  }
+}
+
+function setStatus(type, html) {
+  document.getElementById('status-dot').className = 'status-dot' + (type ? ' ' + type : '');
+  document.getElementById('status-text').innerHTML = html;
+}
+
+function updateStatus() {
+  if (state.running) {
+    const p = getProject(state.selectedProject);
+    setStatus('on', `<strong>${p?.name||''}</strong> で計測中`);
+  } else {
+    const p = state.selectedProject ? getProject(state.selectedProject) : null;
+    setStatus('', p ? `<strong>${p.name}</strong> — 開始ボタンで計測開始` : 'プロジェクトを選択して開始してください');
+  }
+}
+
+// ============================================================
+// Wake Lock（スリープ防止）
+// ============================================================
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch(e) {}
+}
+function releaseWakeLock() {
+  if (wakeLock) { wakeLock.release(); wakeLock = null; }
+}
+// 画面復帰時に再取得
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.running) requestWakeLock();
+});
+
+// ============================================================
+// Projects
+// ============================================================
+function addProject() {
+  const name = document.getElementById('new-project-name').value.trim();
+  const color = document.getElementById('new-color').value;
+  if (!name) return;
+  state.projects.push({ id: 'p' + Date.now(), name, color });
+  document.getElementById('new-project-name').value = '';
+  save();
+  if (state.gasUrl) gasPost({ action: 'sync_projects', projects: state.projects });
+  renderProjects();
+}
+
+function selectProject(id) {
+  if (state.running) return;
+  state.selectedProject = state.selectedProject === id ? null : id;
+  renderProjects(); updateStatus();
+}
+
+function renderProjects() {
+  const list = document.getElementById('project-list');
+  list.innerHTML = '';
+  state.projects.forEach(p => {
+    const monthMs = getMonthRecords().filter(r => r.projectId === p.id).reduce((a,r) => a + r.duration, 0);
+    const sel = state.selectedProject === p.id;
+    const btn = document.createElement('button');
+    btn.className = 'project-btn' + (sel ? ' selected' : '') + (state.running ? ' disabled' : '');
+    btn.innerHTML = `
+      <span class="dot" style="background:${p.color}"></span>
+      <span class="pname">${p.name}</span>
+      <span class="ptime">${fmtHours(monthMs)}</span>
+      <span class="check"><svg viewBox="0 0 10 10"><polyline points="1.5,5 4,7.5 8.5,2.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    `;
+    btn.onclick = () => selectProject(p.id);
+    list.appendChild(btn);
+  });
+}
+
+// ============================================================
+// Log
+// ============================================================
+function renderLog() {
+  const recs = getMonthRecords().slice().reverse();
+  const list = document.getElementById('record-list');
+  const empty = document.getElementById('log-empty');
+  const resyncBtn = document.getElementById('resync-btn');
+  list.innerHTML = '';
+  const hasPending = recs.some(r => r.syncStatus === 'pending');
+  resyncBtn.style.display = (state.gasUrl && hasPending) ? '' : 'none';
+  if (!recs.length) { empty.style.display = ''; return; }
+  empty.style.display = 'none';
+  recs.forEach(r => {
+    const p = getProject(r.projectId);
+    const row = document.createElement('div');
+    row.className = 'record';
+    const syncBadge = state.gasUrl
+      ? `<span class="rsync ${r.syncStatus === 'synced' ? 'ok' : 'pending'}">${r.syncStatus === 'synced' ? '✓' : '未送信'}</span>`
+      : '';
+    row.innerHTML = `
+      <span class="rdot" style="background:${p?.color||'#ccc'}"></span>
+      <span class="rinfo">
+        <span class="rname">${p?.name||'不明'}</span>
+        <span class="rmeta">${fmtDate(r.start)} ${fmtTime(r.start)}–${fmtTime(r.end)}</span>
+        ${r.memo ? `<span class="rmemo">${r.memo}</span>` : ''}
+      </span>
+      ${syncBadge}
+      <span class="rtime">${fmtHours(r.duration)}</span>
+      <button class="rdel" onclick="deleteRecord('${r.id}')">✕</button>
+    `;
+    list.appendChild(row);
+  });
+}
+
+async function deleteRecord(id) {
+  const r = state.records.find(x => x.id === id);
+  if (r?.syncStatus === 'synced' && state.gasUrl) gasDeleteRecord(id);
+  state.records = state.records.filter(x => x.id !== id);
+  save(); render();
+}
+
+// ============================================================
+// Monthly
+// ============================================================
+function renderMonthly() {
+  const recs = getMonthRecords();
+  const totalMs = recs.reduce((a,r) => a + r.duration, 0);
+  const days = new Set(recs.map(r => new Date(r.start).toDateString())).size;
+  document.getElementById('total-hours').textContent = (totalMs / 3600000).toFixed(1) + 'h';
+  document.getElementById('work-days').textContent = days + '日';
+  document.getElementById('gas-push-btn').style.display = state.gasUrl ? '' : 'none';
+
+  const byProject = {};
+  recs.forEach(r => { byProject[r.projectId] = (byProject[r.projectId]||0) + r.duration; });
+  const chart = document.getElementById('bar-chart');
+  const chartEmpty = document.getElementById('chart-empty');
+  chart.innerHTML = '';
+  const sorted = Object.entries(byProject).sort((a,b) => b[1]-a[1]);
+  if (!sorted.length) { chartEmpty.style.display = ''; return; }
+  chartEmpty.style.display = 'none';
+  const maxMs = sorted[0][1];
+  sorted.forEach(([pid, ms]) => {
+    const p = getProject(pid);
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `
+      <span class="bar-label" title="${p?.name||'不明'}">${p?.name||'不明'}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${((ms/maxMs)*100).toFixed(1)}%;background:${p?.color||'#ccc'}"></div></div>
+      <span class="bar-val">${(ms/3600000).toFixed(1)}h</span>
+    `;
+    chart.appendChild(row);
+  });
+}
+
+function exportCSV() {
+  const recs = getMonthRecords();
+  const rows = [['記録ID','日付','プロジェクト','開始','終了','時間(h)','メモ']];
+  recs.forEach(r => {
+    const p = getProject(r.projectId);
+    rows.push([
+      r.id,
+      new Date(r.start).toLocaleDateString('ja-JP'),
+      p?.name||'不明',
+      new Date(r.start).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),
+      new Date(r.end).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),
+      (r.duration/3600000).toFixed(2),
+      r.memo||''
+    ]);
+  });
+  const csv = rows.map(r => r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `勤怠_${state.currentYear}_${String(state.currentMonth+1).padStart(2,'0')}.csv`;
+  a.click();
+}
+
+// ============================================================
+// GAS Modal
+// ============================================================
+function openGasModal() {
+  document.getElementById('gas-url-input').value = state.gasUrl;
+  document.getElementById('gas-modal').classList.add('open');
+}
+function closeGasModal() {
+  document.getElementById('gas-modal').classList.remove('open');
+}
+function handleModalBgClick(e) {
+  if (e.target === e.currentTarget) closeGasModal();
+}
+async function saveGasUrl() {
+  const url = document.getElementById('gas-url-input').value.trim();
+  if (!url) {
+    state.gasUrl = ''; localStorage.removeItem('kintai_gas_url');
+    render(); closeGasModal(); return;
+  }
+  const valid = url.startsWith('https://script.google.com/macros/s/') && url.endsWith('/exec');
+  if (!valid) {
+    alert('URLの形式が正しくありません。\nhttps://script.google.com/macros/s/xxxxx/exec\nの形式で入力してください。');
+    return;
+  }
+  state.gasUrl = url;
+  localStorage.setItem('kintai_gas_url', url);
+  try {
+    await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'sync_projects', projects: state.projects }),
+      headers: { 'Content-Type': 'text/plain' }
+    });
+  } catch(e) {}
+  render(); closeGasModal();
+  alert('✅ GAS URLを保存しました。\n打刻データが自動でスプレッドシートに記録されます。');
+}
+
+function updateGasBadge() {
+  const badge = document.getElementById('gas-badge');
+  badge.className = 'gas-badge ' + (state.gasUrl ? 'connected' : 'disconnected');
+  badge.textContent = state.gasUrl ? 'GAS接続済' : 'GAS未設定';
+}
+
+// ============================================================
+// Navigation
+// ============================================================
+function changeMonth(delta) {
+  state.currentMonth += delta;
+  if (state.currentMonth > 11) { state.currentMonth = 0; state.currentYear++; }
+  if (state.currentMonth < 0)  { state.currentMonth = 11; state.currentYear--; }
+  render();
+}
+
+function switchTab(name) {
+  state.activeTab = name;
+  ['clock','log','monthly'].forEach(t => {
+    document.getElementById('panel-' + t).classList.toggle('active', t === name);
+    document.getElementById('tab-' + t).classList.toggle('active', t === name);
+  });
+  document.getElementById('content').scrollTop = 0;
+  render();
+}
+
+// ============================================================
+// Render
+// ============================================================
+function render() {
+  document.getElementById('month-label').textContent =
+    `${state.currentYear}.${String(state.currentMonth+1).padStart(2,'0')}`;
+  updateGasBadge();
+  renderProjects();
+  renderLog();
+  renderMonthly();
+  if (!state.running) updateStatus();
+}
+
+render();
+</script>
+</body>
+</html>
